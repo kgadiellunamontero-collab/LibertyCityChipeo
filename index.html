@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chipeo Liberty Pro</title>
+<style>
+body{font-family:Arial;background:#0a0a0a;color:white;margin:0}
+header{background:#111;padding:15px;border-bottom:2px solid #00aaff}
+h1,h2,h3{color:#00aaff}
+.container{max-width:1100px;margin:auto;padding:20px}
+.card{background:#161616;padding:15px;margin:10px 0;border-radius:10px;border:1px solid #00aaff}
+input, textarea{width:100%;padding:10px;margin:5px 0;box-sizing:border-box;background:#222;border:1px solid #444;color:white;border-radius:6px}
+button{padding:8px 12px;margin:3px;background:#00aaff;color:white;border:none;border-radius:6px;cursor:pointer}
+button:hover{background:#0088dd}
+button.danger{background:#ff4444}
+button.success{background:#44ff44;color:black}
+.hidden{display:none}
+.team, .ticket{border-bottom:1px solid #333;padding:12px;margin:8px 0;border-radius:6px}
+.error{color:#ff4444;}
+.success{color:#44ff44;}
+.tabs{display:flex;gap:10px;margin-bottom:15px;}
+.tab{flex:1;padding:10px;background:#222;text-align:center;border-radius:6px;cursor:pointer;}
+.tab.active{background:#00aaff;}
+.status-pendiente{color:#ffaa00;}
+.status-aprobado{color:#44ff44;}
+.status-rechazado{color:#ff4444;}
+.lock-text{color:#888;font-style:italic;}
+</style>
+</head>
+<body>
+<header><h1>⚡ CHIPEO LIBERTY PRO</h1></header>
+
+<div class="container">
+
+<!-- Sección de Registro e Inicio de Sesión -->
+<div class="card" id="authSection">
+  <div class="tabs">
+    <div class="tab active" onclick="showTab('login')">Iniciar Sesión</div>
+    <div class="tab" onclick="showTab('register')">Registrarse</div>
+  </div>
+
+  <div id="loginForm">
+    <h2>Acceso</h2>
+    <input id="user" placeholder="Usuario">
+    <input id="pass" type="password" placeholder="Contraseña">
+    <button onclick="login()">Entrar</button>
+    <p id="status" class=""></p>
+  </div>
+
+  <div id="registerForm" class="hidden">
+    <h2>Crear Cuenta</h2>
+    <input id="newUser" placeholder="Nombre de usuario">
+    <input id="newPass" type="password" placeholder="Contraseña">
+    <button onclick="registerUser()">Registrarse</button>
+    <p id="registerStatus" class=""></p>
+  </div>
+</div>
+
+
+<!-- Panel de Usuario -->
+<div id="userPanel" class="card hidden">
+  <h2>👤 Mi Área</h2>
+  <p id="welcomeMsg"></p>
+  <button onclick="logout()">Cerrar sesión</button>
+  <hr>
+
+  <h3>📩 Solicitar nuevo equipo</h3>
+  <input id="requestTeamName" placeholder="Nombre del equipo" required>
+  <textarea id="requestReason" placeholder="Explica por qué quieres crear este equipo, objetivo, integrantes, etc..." rows="4" required></textarea>
+  <button onclick="sendRequest()">Enviar Solicitud</button>
+
+  <hr>
+  <h3>📋 Mis solicitudes y estado</h3>
+  <div id="userRequests"></div>
+
+  <hr>
+  <h3>🌐 Ver todos los equipos (público)</h3>
+  <div id="userViewTeams"></div>
+</div>
+
+
+<!-- Panel de Administrador -->
+<div id="adminPanel" class="card hidden">
+<h2>👑 Panel de Administrador</h2>
+
+<h3>📩 Solicitudes pendientes</h3>
+<div id="adminRequests"></div>
+<hr>
+
+<h3>🏆 Equipos aprobados (gestión)</h3>
+<input id="teamMonth" placeholder="Team del Mes">
+<button onclick="setMonth()">Guardar Team del Mes</button>
+<button onclick="removeMonth()">Eliminar Team del Mes</button>
+
+<div id="adminManageTeams"></div>
+</div>
+
+
+<!-- Team del Mes -->
+<div class="card">
+<h2>🏆 Team del Mes</h2>
+<p id="monthView">No seleccionado</p>
+</div>
+
+
+<!-- Ranking General Público -->
+<div class="card">
+<h2>📊 Ranking de Equipos</h2>
+<div id="rankingTeams"></div>
+</div>
+
+</div>
+
+<script>
+// Administradores
+const admins = {
+  Owner: "Keii",
+  Admin1: "Admin1",
+  Admin2: "Liberty"
+};
+
+// --- Almacenamiento ---
+function getUsers() {
+  return JSON.parse(localStorage.getItem("users") || "[]");
+}
+function saveUsers(users) {
+  localStorage.setItem("users", JSON.stringify(users));
+}
+
+function getTeams() {
+  return JSON.parse(localStorage.getItem("teams") || "[]");
+}
+function saveTeams(teams) {
+  localStorage.setItem("teams", JSON.stringify(teams));
+}
+
+function getRequests() {
+  return JSON.parse(localStorage.getItem("teamRequests") || "[]");
+}
+function saveRequests(reqs) {
+  localStorage.setItem("teamRequests", JSON.stringify(reqs));
+}
+
+// --- Navegación pestañas ---
+function showTab(tab) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  event.target.classList.add('active');
+  
+  if(tab === 'login'){
+    document.getElementById('loginForm').classList.remove('hidden');
+    document.getElementById('registerForm').classList.add('hidden');
+  } else {
+    document.getElementById('loginForm').classList.add('hidden');
+    document.getElementById('registerForm').classList.remove('hidden');
+  }
+}
+
+// --- Registro de usuario ---
+function registerUser() {
+  const newUser = document.getElementById('newUser').value.trim();
+  const newPass = document.getElementById('newPass').value.trim();
+  const status = document.getElementById('registerStatus');
+
+  if(!newUser || !newPass) {
+    status.textContent = "Completa todos los campos";
+    status.className = "error";
+    return;
+  }
+
+  const users = getUsers();
+  if(users.some(u => u.username === newUser) || admins[newUser]) {
+    status.textContent = "Ese nombre ya existe";
+    status.className = "error";
+    return;
+  }
+
+  users.push({username: newUser, password: newPass});
+  saveUsers(users);
+  status.textContent = "¡Registrado correctamente! Ya puedes iniciar sesión";
+  status.className = "success";
+  document.getElementById('newUser').value = "";
+  document.getElementById('newPass').value = "";
+}
+
+// --- Inicio de sesión ---
+function login() {
+  const u = document.getElementById('user').value.trim();
+  const p = document.getElementById('pass').value.trim();
+  const status = document.getElementById('status');
+
+  if(admins[u] === p) {
+    localStorage.setItem("currentUser", u);
+    localStorage.setItem("isAdmin", "true");
+    status.textContent = "Bienvenido Administrador " + u;
+    status.className = "success";
+    showPanels();
+    renderAll();
+    return;
+  }
+
+  const users = getUsers();
+  const userFound = users.find(us => us.username === u && us.password === p);
+  
+  if(userFound) {
+    localStorage.setItem("currentUser", u);
+    localStorage.setItem("isAdmin", "false");
+    status.textContent = "Bienvenido " + u;
+    status.className = "success";
+    showPanels();
+    renderAll();
+  } else {
+    status.textContent = "Usuario o contraseña incorrectos";
+    status.className = "error";
+  }
+}
+
+// --- Cerrar sesión ---
+function logout() {
+  localStorage.removeItem("currentUser");
+  localStorage.removeItem("isAdmin");
+  document.getElementById('authSection').classList.remove('hidden');
+  document.getElementById('userPanel').classList.add('hidden');
+  document.getElementById('adminPanel').classList.add('hidden');
+  document.getElementById('status').textContent = "";
+  renderAll();
+}
+
+// --- Mostrar paneles según rol ---
+function showPanels() {
+  const user = localStorage.getItem("currentUser");
+  const isAdmin = localStorage.getItem("isAdmin") === "true";
+
+  document.getElementById('authSection').classList.add('hidden');
+  document.getElementById('userPanel').classList.remove('hidden');
+  document.getElementById('welcomeMsg').textContent = "Conectado como: " + user;
+
+  if(isAdmin) {
+    document.getElementById('adminPanel').classList.remove('hidden');
+  } else {
+    document.getElementById('adminPanel').classList.add('hidden');
+  }
+}
+
+// --- Enviar solicitud con motivo ---
+function sendRequest() {
+  const name = document.getElementById('requestTeamName').value.trim();
+  const reason = document.getElementById('requestReason').value.trim();
+  
+  if(!name || !reason) {
+    alert("Debes llenar el nombre y explicar el motivo");
+    return;
+  }
+
+  const reqs = getRequests();
+  reqs.push({
+    name: name,
+    reason: reason,
+    owner: localStorage.getItem("currentUser"),
+    status: "pendiente"
+  });
+  saveRequests(reqs);
+  
+  document.getElementById('requestTeamName').value = "";
+  document.getElementById('requestReason').value = "";
+  renderAll();
+}
+
+// --- Acciones de Administrador ---
+function approveRequest(index) {
+  const reqs = getRequests();
+  const req = reqs[index];
+  req.status = "aprobado";
+
+  const teams = getTeams();
+  teams.push({
+    name: req.name,
+    owner: req.owner,
+    wins: 0,
+    losses: 0
+  });
+  saveTeams(teams);
+  saveRequests(reqs);
+  renderAll();
+}
+
+function rejectRequest(index) {
+  const reqs = getRequests();
+  reqs[index].status = "rechazado";
+  saveRequests(reqs);
+  renderAll();
+}
+
+// --- Solo Admin puede editar ---
+function addWin(i) {
+  if(localStorage.getItem("isAdmin") !== "true") return;
+  let t = getTeams();
+  t[i].wins++;
+  saveTeams(t);
+  renderAll();
+}
+
+function addLoss(i) {
+  if(localStorage.getItem("isAdmin") !== "true") return;
+  let t = getTeams();
+  t[i].losses++;
+  saveTeams(t);
+  renderAll();
+}
+
+function deleteTeam(i) {
+  if(localStorage.getItem("isAdmin") !== "true") return;
+  let t = getTeams();
+  t.splice(i, 1);
+  saveTeams(t);
+  renderAll();
+}
+
+// --- Team del mes ---
+function setMonth() {
+  localStorage.setItem("teamMonth", document.getElementById('teamMonth').value);
+  renderMonth();
+}
+
+function removeMonth() {
+  localStorage.removeItem("teamMonth");
+  renderMonth();
+}
+
+function renderMonth() {
+  document.getElementById('monthView').innerText = localStorage.getItem("teamMonth") || "No seleccionado";
+}
+
+// --- Renderizar todo ---
+function renderAll() {
+  renderUserRequests();
+  renderAdminRequests();
+  renderUserViewTeams();
+  renderAdminManageTeams();
+  renderRanking();
+  renderMonth();
+}
+
+// --- Mis solicitudes y estado ---
+function renderUserRequests() {
+  const currentUser = localStorage.getItem("currentUser");
+  const reqs = getRequests().filter(r => r.owner === currentUser);
+  let html = "";
+  
+  reqs.forEach((r,i)=>{
+    html += `<div class="ticket">
+      <b>Equipo:</b> ${r.name}<br>
+      <b>Motivo:</b> ${r.reason}<br>
+      <b>Estado actual:</b> <span class="status-${r.status}">${r.status.toUpperCase()}</span>
+    </div>`;
+  });
+
+  document.getElementById('userRequests').innerHTML = html || "<p>No has enviado ninguna solicitud</p>";
+}
+
+// --- Solicitudes para Admin ---
+function renderAdminRequests() {
+  if(localStorage.getItem("isAdmin") !== "true") return;
+  const reqs = getRequests();
+  let html = "";
+  
+  reqs.forEach((r,i)=>{
+    if(r.status === "pendiente"){
+      html += `<div class="ticket">
+        <b>Solicitante:</b> ${r.owner}<br>
+        <b>Nombre del equipo:</b> ${r.name}<br>
+        <b>Motivo:</b> ${r.reason}<br>
+        <button class="success" onclick="approveRequest(${i})">✅ Aprobar</button>
+        <button class="danger" onclick="rejectRequest(${i})">❌ Rechazar</button>
+      </div>`;
+    }
+  });
+
+  document.getElementById('adminRequests').innerHTML = html || "<p>No hay solicitudes pendientes</p>";
+}
+
+// --- Usuario ve TODOS los equipos (solo lectura) ---
+function renderUserViewTeams() {
+  const teams = getTeams();
+  let html = "";
+  teams.forEach(t => {
+    html += `<div class="team">
+      <b>${t.name}</b> <small>(Creado por: ${t.owner})</small><br>
+      Victorias: ${t.wins} | Derrotas: ${t.losses}<br>
+      <span class="lock-text">🔒 Solo visualización</span>
+    </div>`;
+  });
+  document.getElementById('userViewTeams').innerHTML = html || "<p>No hay equipos aprobados aún</p>";
+}
+
+// --- Admin gestiona equipos ---
+function renderAdminManageTeams() {
+  if(localStorage.getItem("isAdmin") !== "true") return;
+  const teams = getTeams();
+  let html = "";
+  teams.forEach((t,i) => {
+    html += `<div class="team">
+      <b>${t.name}</b> <small>(Creado por: ${t.owner})</small><br>
+      Victorias: ${t.wins} | Derrotas: ${t.losses}<br>
+      <button onclick="addWin(${i})">+ Victoria</button>
+      <button onclick="addLoss(${i})">+ Derrota</button>
+      <button class="danger" onclick="deleteTeam(${i})">Eliminar</button>
+    </div>`;
+  });
+  document.getElementById('adminManageTeams').innerHTML = html;
+}
+
+// --- Ranking público ---
+function renderRanking() {
+  const teams = getTeams();
+  teams.sort((a,b) => b.wins - a.wins);
+  let html = "";
+  teams.forEach(t => {
+    html += `<div class="team">
+      <b>${t.name}</b> <small>(${t.owner})</small><br>
+      📈 Victorias: ${t.wins} | 📉 Derrotas: ${t.losses}
+    </div>`;
+  });
+  document.getElementById('rankingTeams').innerHTML = html || "<p>Aún no hay equipos en el ranking</p>";
+}
+
+// --- Inicialización ---
+renderAll();
+if(localStorage.getItem("currentUser")) {
+  showPanels();
+}
+</script>
+</body>
+</html>
